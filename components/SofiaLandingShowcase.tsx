@@ -27,7 +27,7 @@ import {
 } from '../types';
 import { headScaleToRealism, realismToHeadScale } from '../utils/sportsRepertoire';
 import { formatAvatarHeightMeters, getDefaultAvatarHeight } from '../utils/avatarModalities';
-import Face from './Face';
+import Face, { isUserGreeting } from './Face';
 import SportsSideView from './SportsSideView';
 import {
   ALL_LANDING_PROP_OPTIONS,
@@ -1031,11 +1031,37 @@ const InteractiveSofiaStage: React.FC<InteractiveSofiaStageProps> = ({
   autoRingZoomEnabled = true,
 }) => {
   const [chatDraft, setChatDraft] = useState('');
+  const [greetingSmileTrigger, setGreetingSmileTrigger] = useState(0);
+  const lastGreetingSmileAtRef = useRef<number>(0);
   const [cameraCut, setCameraCut] = useState<LandingCameraCut>('full');
   const [autoCutEnabled, setAutoCutEnabled] = useState(true);
   const [skinMood, setSkinMood] = useState<LandingSkinMood>('studio');
   const [cutTransitionPulse, setCutTransitionPulse] = useState(false);
   const [autoBreathOffset, setAutoBreathOffset] = useState({ x: 0, y: 0, zoom: 1 });
+
+  const triggerGreetingSmileIfMatched = useCallback((text: string) => {
+    if (!isUserGreeting(text)) return;
+    const now = Date.now();
+    if (now - lastGreetingSmileAtRef.current < 2200) return;
+    lastGreetingSmileAtRef.current = now;
+    setGreetingSmileTrigger((prev) => prev + 1);
+  }, []);
+
+  // Trigger warm greeting smile whenever a live voice visitor greets Sofia on the landing page
+  useEffect(() => {
+    if (liveBridge?.partialTranscript?.speaker === 'user') {
+      triggerGreetingSmileIfMatched(liveBridge.partialTranscript.text);
+    }
+  }, [liveBridge?.partialTranscript, triggerGreetingSmileIfMatched]);
+
+  useEffect(() => {
+    const history = liveBridge?.transcript;
+    if (!history || history.length === 0) return;
+    const latest = history[history.length - 1];
+    if (latest.speaker === 'user') {
+      triggerGreetingSmileIfMatched(latest.text);
+    }
+  }, [liveBridge?.transcript, triggerGreetingSmileIfMatched]);
 
   const liveStatus = liveBridge?.status ?? AgentStatus.IDLE;
   const isLiveActive =
@@ -1248,6 +1274,7 @@ const InteractiveSofiaStage: React.FC<InteractiveSofiaStageProps> = ({
     e.preventDefault();
     const q = chatDraft.trim();
     if (!q || !liveBridge) return;
+    triggerGreetingSmileIfMatched(q);
     setChatDraft('');
     if (autoCutEnabled && !isWalking) {
       setCameraCut('close');
@@ -1378,6 +1405,7 @@ const InteractiveSofiaStage: React.FC<InteractiveSofiaStageProps> = ({
             cameraHeight={activeCutSpec.cameraHeight}
             handGestureTrigger={handTrigger}
             microExpressionTrigger={microTrigger}
+            greetingSmileTrigger={greetingSmileTrigger}
             autoWalkInOnMount
             walkInTrigger={walkTrigger}
             walkInFromSide={walkSide}

@@ -111,6 +111,7 @@ interface FaceProps {
   danceTrigger?: number;
   forcedDance?: { kind: DanceMoveKind; seq: number } | null;
   latestContextText?: string;
+  greetingSmileTrigger?: number;
   showTeethPreview?: boolean;
   resolvedExerciseId?: SportsExerciseId | null;
   sportsIntensity?: number;
@@ -125,6 +126,33 @@ interface FaceProps {
   landingPropActionSeq?: number;
   landingPropLabel?: string;
 }
+
+const normalizeGreetingText = (text: string): string =>
+  text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+
+const USER_GREETING_REGEX =
+  /(?:^|[\s,!.?;"'()[\]–—-])(?:o+i+e*|o+l+a+|h+i+|h+e+y+|h+e+l+l+o+|h+o+w+d+y+|g+r+e+e+t+i+n+g+s+|o+p+a+|s+a+l+v+e+|b+o+m\s+d+i+a+|b+o+a\s+t+a+r+d+e+|b+o+a\s+n+o+i+t+e+|g+o+o+d\s+m+o+r+n+i+n+g+|g+o+o+d\s+a+f+t+e+r+n+o+o+n+|g+o+o+d\s+e+v+e+n+i+n+g+|e\s+a+i+|e+a+i+|t+u+d+o\s+b+e+m+|t+u+d+o\s+b+o+m+|c+o+m+o\s+v+a+i+|h+o+w\s+a+r+e\s+y+o+u+|n+i+c+e\s+t+o\s+m+e+e+t\s+y+o+u+|w+h+a+t'?s\s+u+p+|m+u+i+t+o\s+p+r+a+z+e+r|p+r+a+z+e+r\s+e+m\s+(?:t+e\s+)?c+o+n+h+e+c+e+r|f+a+l+a+\s+(?:a+i+|a+e+|g+a+l+e+r+a+|p+e+s+s+o+a+l+|a+m+i+g[oa]+|s+o+f+i+a+))(?=$|[\s,!.?;"'()[\]–—-])/i;
+
+const STANDALONE_FALA_GREETING_REGEX = /^f+a+l+a+[!?.\s]*$/i;
+
+/**
+ * Detects whether a user utterance (English or Portuguese) is greeting the avatar.
+ * Uses word-boundary checks and focuses on the opening phrase to prevent false positives.
+ */
+export const isUserGreeting = (text: string): boolean => {
+  if (!text) return false;
+  const normalized = normalizeGreetingText(text);
+  if (!normalized) return false;
+  if (STANDALONE_FALA_GREETING_REGEX.test(normalized)) return true;
+  // Check the opening portion of longer utterances so greetings at the start match without triggering on mid-paragraph quotes
+  const sample = normalized.length > 96 ? normalized.slice(0, 72) : normalized;
+  return USER_GREETING_REGEX.test(sample);
+};
 
 interface MouthState {
   width: number;
@@ -203,7 +231,8 @@ export type MicroExpressionKind =
   | 'shocked_blink_gasp'
   | 'smug_chuckle'
   | 'emphatic_brow_nod'
-  | 'disbelief_headshake';
+  | 'disbelief_headshake'
+  | 'warm_greeting_smile';
 
 export const EXAGGERATED_EXPR_SHOWCASE_ORDER: { kind: MicroExpressionKind; label: string }[] = [
   { kind: 'lip_bite', label: 'Morder o lábio (brincalhão)' },
@@ -1899,6 +1928,7 @@ const Face: React.FC<FaceProps> = ({
   danceTrigger = 0,
   forcedDance = null,
   latestContextText = '',
+  greetingSmileTrigger = 0,
   showTeethPreview = false,
   resolvedExerciseId = null,
   sportsIntensity = 0.48,
@@ -2154,6 +2184,33 @@ const Face: React.FC<FaceProps> = ({
 
   const latestContextTextRef = useRef(latestContextText);
   latestContextTextRef.current = latestContextText;
+
+  const greetingSmileTriggerRef = useRef(greetingSmileTrigger);
+  greetingSmileTriggerRef.current = greetingSmileTrigger;
+
+  const greetingSmileRef = useRef<{
+    active: boolean;
+    startedAt: number;
+    attackMs: number;
+    holdMs: number;
+    releaseMs: number;
+    side: number;
+    lastTriggerSeen: number;
+    lastContextSeen: string;
+    lastTriggeredAt: number;
+    lastMatchedNorm: string;
+  }>({
+    active: false,
+    startedAt: 0,
+    attackMs: 320,
+    holdMs: 1950,
+    releaseMs: 950,
+    side: 1,
+    lastTriggerSeen: greetingSmileTrigger,
+    lastContextSeen: latestContextText,
+    lastTriggeredAt: -10000,
+    lastMatchedNorm: '',
+  });
 
   // Context-triggered personality & gender-differentiated mini-dance engine
   const danceEngineRef = useRef<{
@@ -3145,6 +3202,11 @@ const Face: React.FC<FaceProps> = ({
             me.holdMs = isExagPreview ? 1380 : 920 + Math.random() * 460;
             me.releaseMs = 320;
             break;
+          case 'warm_greeting_smile':
+            me.attackMs = 320;
+            me.holdMs = 1950;
+            me.releaseMs = 950;
+            break;
           default:
             me.attackMs = 210;
             me.holdMs = 480 + Math.random() * 440;
@@ -3890,9 +3952,108 @@ const Face: React.FC<FaceProps> = ({
                 microTarget.mouthCornerR += 1.8 * exagW * mouthSafe;
                 break;
               }
+
+              case 'warm_greeting_smile': {
+                const talkMod = isActivelyTalking ? 0.52 : 1;
+                microTarget.mouthCornerL += -5.8 * env * talkMod;
+                microTarget.mouthCornerR += -5.8 * env * talkMod;
+                microTarget.mouthWidthDelta += 5.4 * env * talkMod;
+                microTarget.mouthQuirkY += -1.3 * env * talkMod;
+                microTarget.leftLowerSquint += 0.38 * env;
+                microTarget.rightLowerSquint += 0.38 * env;
+                microTarget.eyeSquintBoost += 0.42 * env;
+                microTarget.leftLidDelta += -0.06 * env;
+                microTarget.rightLidDelta += -0.06 * env;
+                microTarget.leftBrowY += -2.8 * env;
+                microTarget.rightBrowY += -2.8 * env;
+                microTarget.headTiltDelta += s * 3.8 * env;
+                break;
+              }
             }
           }
         }
+      }
+
+      // Dedicated Warm Greeting Smile envelope: runs whenever the user greets the avatar
+      // (independent of serious tone, thinking status, or muted autonomous micro-expressions)
+      const gs = greetingSmileRef.current;
+      const latestCtxNow = latestContextTextRef.current;
+      let shouldStartGreetingSmile = false;
+
+      if (greetingSmileTriggerRef.current !== gs.lastTriggerSeen) {
+        gs.lastTriggerSeen = greetingSmileTriggerRef.current;
+        if (greetingSmileTriggerRef.current > 0) {
+          shouldStartGreetingSmile = true;
+        }
+      }
+
+      if (latestCtxNow !== gs.lastContextSeen) {
+        gs.lastContextSeen = latestCtxNow;
+        if (isUserGreeting(latestCtxNow)) {
+          const normCtx = normalizeGreetingText(latestCtxNow);
+          const isStreamingContinuation =
+            time - gs.lastTriggeredAt < 2800 &&
+            gs.lastMatchedNorm.length > 0 &&
+            (normCtx.startsWith(gs.lastMatchedNorm) || gs.lastMatchedNorm.startsWith(normCtx));
+          if (!isStreamingContinuation && time - gs.lastTriggeredAt > 1800) {
+            gs.lastMatchedNorm = normCtx;
+            shouldStartGreetingSmile = true;
+          }
+        }
+      }
+
+      if (shouldStartGreetingSmile) {
+        gs.active = true;
+        gs.startedAt = time;
+        gs.attackMs = 320;
+        gs.holdMs = 1950;
+        gs.releaseMs = 950;
+        gs.side = Math.random() < 0.5 ? -1 : 1;
+        gs.lastTriggeredAt = time;
+      }
+
+      let greetSmileEnv = 0;
+      if (gs.active) {
+        const gElapsed = time - gs.startedAt;
+        const gTotal = gs.attackMs + gs.holdMs + gs.releaseMs;
+        if (gElapsed < gs.attackMs) {
+          const t = clamp(gElapsed / gs.attackMs, 0, 1);
+          greetSmileEnv = 1 - Math.pow(1 - t, 2.4);
+        } else if (gElapsed < gs.attackMs + gs.holdMs) {
+          const holdT = (gElapsed - gs.attackMs) / Math.max(1, gs.holdMs);
+          greetSmileEnv = 0.96 + Math.sin(holdT * Math.PI) * 0.04;
+        } else if (gElapsed < gTotal) {
+          const t = clamp((gElapsed - gs.attackMs - gs.holdMs) / gs.releaseMs, 0, 1);
+          greetSmileEnv = 0.5 * (1 + Math.cos(t * Math.PI));
+        } else {
+          gs.active = false;
+          greetSmileEnv = 0;
+        }
+      }
+
+      if (greetSmileEnv > 0.001) {
+        const gTalkScale = isActivelyTalking ? 0.52 : 1;
+        const gProgress = clamp(
+          (time - gs.startedAt) / Math.max(1, gs.attackMs + gs.holdMs + gs.releaseMs),
+          0,
+          1
+        );
+        const gNodWave = Math.sin(Math.min(1, gProgress * 2.1) * Math.PI);
+
+        // Authentic Duchenne warm smile: upturned corners, cheek lift, soft eye crinkle & welcoming head tilt
+        microTarget.mouthCornerL += -5.8 * greetSmileEnv * gTalkScale;
+        microTarget.mouthCornerR += -5.8 * greetSmileEnv * gTalkScale;
+        microTarget.mouthWidthDelta += 5.4 * greetSmileEnv * gTalkScale;
+        microTarget.mouthQuirkY += -1.3 * greetSmileEnv * gTalkScale;
+        microTarget.leftLowerSquint += 0.38 * greetSmileEnv;
+        microTarget.rightLowerSquint += 0.38 * greetSmileEnv;
+        microTarget.eyeSquintBoost += 0.42 * greetSmileEnv;
+        microTarget.leftLidDelta += -0.06 * greetSmileEnv;
+        microTarget.rightLidDelta += -0.06 * greetSmileEnv;
+        microTarget.leftBrowY += -2.8 * greetSmileEnv;
+        microTarget.rightBrowY += -2.8 * greetSmileEnv;
+        microTarget.headTiltDelta += gs.side * 3.8 * greetSmileEnv;
+        microTarget.headPitchDelta += gNodWave * 2.4 * greetSmileEnv;
       }
 
       // Smoothly interpolate all micro-expression channels (dt-normalized)
@@ -4031,6 +4192,18 @@ const Face: React.FC<FaceProps> = ({
         targetWidth -= 3;
       }
 
+      if (greetSmileEnv > 0.001) {
+        if (!isActivelyTalking) {
+          targetCornerCurve -= 6.8 * greetSmileEnv;
+          targetWidth += 4.6 * greetSmileEnv;
+          targetOpen = Math.max(targetOpen, 2.8 * greetSmileEnv);
+          targetLipContact *= 1 - greetSmileEnv * 0.85;
+        } else {
+          targetCornerCurve -= 2.8 * greetSmileEnv;
+          targetWidth += 2.0 * greetSmileEnv;
+        }
+      }
+
       targetWidth = clamp(targetWidth, 21, 63);
       if (totalPout > 0.25 && !isActivelyTalking) {
         // Subtle tiny round center parting when doing a strong expressive "bico"
@@ -4065,8 +4238,17 @@ const Face: React.FC<FaceProps> = ({
 
       // Smoothly animate expression shadow intensities
       const walkHappyTarget = walkFrame ? walkFrame.smileBoost : 0;
+      const happyTarget = Math.max(
+        curSentiment === Sentiment.HAPPY ? 1 : 0,
+        walkHappyTarget,
+        greetSmileEnv * 0.92
+      );
+      const doubtfulTarget =
+        curSentiment === Sentiment.DOUBTFUL || curStatus === AgentStatus.THINKING
+          ? Math.max(0, 1 - greetSmileEnv * 1.15)
+          : 0;
       sp.expr = {
-        happy: dtLerp(sp.expr.happy, Math.max(curSentiment === Sentiment.HAPPY ? 1 : 0, walkHappyTarget), 0.12),
+        happy: dtLerp(sp.expr.happy, happyTarget, 0.14),
         angry: dtLerp(sp.expr.angry, curSentiment === Sentiment.ANGRY ? 1 : 0, 0.12),
         sad: dtLerp(sp.expr.sad, curSentiment === Sentiment.SAD ? 1 : 0, 0.12),
         surprised: dtLerp(
@@ -4074,11 +4256,7 @@ const Face: React.FC<FaceProps> = ({
           curSentiment === Sentiment.SURPRISED || curSentiment === Sentiment.FEARFUL ? 1 : 0,
           0.14
         ),
-        doubtful: dtLerp(
-          sp.expr.doubtful,
-          curSentiment === Sentiment.DOUBTFUL || curStatus === AgentStatus.THINKING ? 1 : 0,
-          0.12
-        ),
+        doubtful: dtLerp(sp.expr.doubtful, doubtfulTarget, 0.12),
       };
 
       // Speech-driven intonation & natural breathing gestures

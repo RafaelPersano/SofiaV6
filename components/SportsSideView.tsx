@@ -560,8 +560,8 @@ const FLOOR_Y = 491;
 const THIGH_L = 114;
 const SHIN_L = 98;
 const TORSO_L = 104;
-const UPPER_ARM_L = 52;
-const FORE_ARM_L = 54;
+const UPPER_ARM_L = 63;
+const FORE_ARM_L = 61;
 const BASE_HIP_Y = FLOOR_Y - (THIGH_L + SHIN_L) - 12; // 267 (exact ankle flush with FLOOR_Y - 12)
 
 function computeSidePose(
@@ -586,8 +586,8 @@ function computeSidePose(
     farFoot: { x: 164, y: FLOOR_Y - 12 },
     nearHeelLift: 0,
     farHeelLift: 0,
-    nearHand: { x: 174, y: BASE_HIP_Y + 12 },
-    farHand: { x: 168, y: BASE_HIP_Y + 12 },
+    nearHand: { x: 174, y: BASE_HIP_Y + 24 },
+    farHand: { x: 168, y: BASE_HIP_Y + 22 },
     nearElbowFwd: false,
     farElbowFwd: false,
     nearShoulderOffset: { x: 0, y: 0 },
@@ -1019,9 +1019,9 @@ function computeRestSidePose(
     2.2 + Math.sin(elapsedSec * swayFreq) * (1.2 + effInt * 0.9) + breath * (0.6 + effInt * 1.25);
 
   const nearHandX = 172 + armSway;
-  const nearHandY = hipY + 9 - breathLift * 0.65;
+  const nearHandY = hipY + 24 - breathLift * 0.65;
   const farHandX = 166 - armSway * 0.7;
-  const farHandY = hipY + 7 - breathLift * 0.65;
+  const farHandY = hipY + 22 - breathLift * 0.65;
 
   return {
     hip: { x: hipX, y: hipY },

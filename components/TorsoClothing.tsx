@@ -989,7 +989,7 @@ export function getRestWristAnchor(
   const relaxX = isLeft
     ? 150 - hugOffset * cEff + s * (6.5 + deepTurnT * 4.5)
     : 150 + hugOffset * cEff + s * (6.5 + deepTurnT * 4.5);
-  const relaxY = isMale ? 544 : 540;
+  const relaxY = isMale ? 596 : 590;
 
   const hipW = clamp(isLeft ? rp.leftHip : rp.rightHip, 0, 1);
   const thighW = clamp(isLeft ? (rp.leftThigh ?? 0) : (rp.rightThigh ?? 0), 0, 1);
@@ -1020,7 +1020,7 @@ export function getRestWristAnchor(
   const thighTargetX = isLeft
     ? cxPelvis - thighOffset * cEff
     : cxPelvis + thighOffset * cEff;
-  const thighTargetY = m.waistY + (isMale ? 92 : 95);
+  const thighTargetY = m.waistY + (isMale ? 118 : 124);
 
   // Outfit-aware natural pocket mouth entry (hoodie kangaroo pouch vs dress side-seam vs trouser/jeans front pocket)
   const isHoodiePocket = clothingStyle === 'hoodie';
@@ -1037,13 +1037,13 @@ export function getRestWristAnchor(
   const pocketCenterX = isHoodiePocket ? cxWaist : cxPelvis;
   const pocketTargetX = isLeft ? pocketCenterX - pocketOffsetX : pocketCenterX + pocketOffsetX;
   const pocketTargetY = isHoodiePocket
-    ? 466
+    ? 470
     : isDressPocket
-      ? m.waistY + 42
-      : m.waistY + (isMale ? 26 : 23);
+      ? m.waistY + 52
+      : m.waistY + (isMale ? 36 : 32);
 
   const claspTargetX = isLeft ? cxPelvis - (isMale ? 9.0 : 7.0) : cxPelvis + (isMale ? 10.0 : 8.0);
-  const claspTargetY = m.waistY + (isMale ? (isLeft ? 46 : 42) : (isLeft ? 50 : 46));
+  const claspTargetY = m.waistY + (isMale ? (isLeft ? 72 : 68) : (isLeft ? 78 : 74));
 
   const crossTargetX = isLeft
     ? cxWaist + m.waistHalfW * (isMale ? 0.78 : 0.68)
@@ -1117,8 +1117,9 @@ export function computeArmIK(
   const wx = isGestureActive ? wristX : restWx;
   const wy = isGestureActive ? wristY : restWy;
 
-  const L1 = isMale ? 110 : 104;
-  const L2 = isMale ? 114 : 110;
+  // True adult anatomical humerus (L1) & radius/ulna (L2): elbow aligns with natural waist, wrist with pelvis/trochanter, fingertips at mid-thigh
+  const L1 = isMale ? 140 : 132;
+  const L2 = isMale ? 136 : 128;
 
   // Smoothly blended natural resting elbow for relaxed, hand-on-hip, hand-on-thigh, pocket, clasped, and crossed stances
   const hipW = clamp(isLeft ? rp.leftHip : rp.rightHip, 0, 1);
@@ -1142,21 +1143,21 @@ export function computeArmIK(
   const relaxEx = sx + sign * (m.restElbowOut + (isMale ? 2.5 : -0.8)) * elbowLatScale + elbowFwdShift;
   const relaxEy = sy + L1 * 0.96;
 
-  const hipEx = sx + sign * (isMale ? 44 : 36) * elbowLatScale + elbowFwdShift;
-  const hipEy = sy + (isMale ? 96 : 88);
+  const hipEx = sx + sign * (isMale ? 56 : 48) * elbowLatScale + elbowFwdShift;
+  const hipEy = sy + (isMale ? 116 : 106);
 
-  const thighEx = sx + sign * (isMale ? 28 : 22) * elbowLatScale + elbowFwdShift;
-  const thighEy = sy + (isMale ? 104 : 100);
+  const thighEx = sx + sign * (isMale ? 34 : 26) * elbowLatScale + elbowFwdShift;
+  const thighEy = sy + (isMale ? 128 : 122);
 
   const isHoodiePocket = clothingStyle === 'hoodie';
-  const pocketEx = sx + sign * (isHoodiePocket ? (isMale ? 34 : 28) : (isMale ? 34 : 27)) * elbowLatScale + elbowFwdShift;
-  const pocketEy = sy + (isHoodiePocket ? (isMale ? 95 : 88) : (isMale ? 98 : 92));
+  const pocketEx = sx + sign * (isHoodiePocket ? (isMale ? 44 : 36) : (isMale ? 46 : 38)) * elbowLatScale + elbowFwdShift;
+  const pocketEy = sy + (isHoodiePocket ? (isMale ? 112 : 104) : (isMale ? 120 : 112));
 
-  const claspEx = sx + sign * (isMale ? 24 : 17) * elbowLatScale + elbowFwdShift;
-  const claspEy = sy + (isMale ? 104 : 98);
+  const claspEx = sx + sign * (isMale ? 34 : 26) * elbowLatScale + elbowFwdShift;
+  const claspEy = sy + (isMale ? 124 : 118);
 
-  const crossEx = sx + sign * (isMale ? 25 : 20) * elbowLatScale + elbowFwdShift;
-  const crossEy = sy + (isMale ? 99 : 96);
+  const crossEx = sx + sign * (isMale ? 34 : 28) * elbowLatScale + elbowFwdShift;
+  const crossEy = sy + (isMale ? 118 : 114);
 
   const restEx =
     relaxEx * wRelax +
@@ -1240,7 +1241,7 @@ export function computeArmIK(
   }
   const overheadLift = clamp((sy - 10 - wy) / 140, 0, 1);
   const elbowMinY = sy - 16 - overheadLift * (L1 - 22);
-  ikEy = softLimitHigh(softLimitLow(ikEy, elbowMinY, 20), 488, 20);
+  ikEy = softLimitHigh(softLimitLow(ikEy, elbowMinY, 20), 518, 20);
 
   // Quintic smootherstep blend from resting elbow to active 3D IK elbow (zero velocity kink at rest)
   const tBlend = clamp((restDisplacement - 0.5) / 64, 0, 1);

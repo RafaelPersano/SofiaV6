@@ -43,7 +43,7 @@ import {
   getSportsLevelCounts,
   isFutureExerciseCue,
 } from './utils/sportsRepertoire';
-import Face from './components/Face';
+import Face, { isUserGreeting } from './components/Face';
 import SportsSideView from './components/SportsSideView';
 import LiveCityVideoBackdrop from './components/LiveCityVideoBackdrop';
 import NewsImageMonitor from './components/NewsImageMonitor';
@@ -444,6 +444,16 @@ function App(): ReactElement {
   const lastSpeechEndedAtRef = useRef<number>(0);
   const statusRef = useRef<AgentStatus>(status);
   statusRef.current = status;
+
+  const [greetingSmileTrigger, setGreetingSmileTrigger] = useState(0);
+  const lastGreetingSmileAtRef = useRef<number>(0);
+  const triggerGreetingSmileIfMatched = useCallback((text: string) => {
+    if (!isUserGreeting(text)) return;
+    const now = Date.now();
+    if (now - lastGreetingSmileAtRef.current < 2200) return;
+    lastGreetingSmileAtRef.current = now;
+    setGreetingSmileTrigger((prev) => prev + 1);
+  }, []);
 
   const isSofiaSpeakingNow = () => {
     const turnOpenFresh =
@@ -1935,6 +1945,7 @@ function App(): ReactElement {
           if (msg.text) {
             currentInputTranscriptionRef.current += msg.text;
             schedulePartialTranscript({ speaker: 'user', text: currentInputTranscriptionRef.current });
+            triggerGreetingSmileIfMatched(currentInputTranscriptionRef.current);
             if (avatarConfigRef.current.modality === 'sports-trainer') {
               const uText = currentInputTranscriptionRef.current;
               const requestedEx = detectSportsExerciseFromText(uText);
@@ -2109,6 +2120,9 @@ function App(): ReactElement {
           const userText = currentInputTranscriptionRef.current.trim();
           const modelText = currentOutputTranscriptionRef.current.trim();
 
+          if (userText) {
+            triggerGreetingSmileIfMatched(userText);
+          }
           if (userText || modelText) {
             setTranscript(prev => {
               const next = [...prev];
@@ -2332,6 +2346,7 @@ function App(): ReactElement {
     const trimmed = textInput.trim();
     if (!trimmed || !isSessionReadyRef.current || wsRef.current?.readyState !== WebSocket.OPEN) return;
 
+    triggerGreetingSmileIfMatched(trimmed);
     wsRef.current.send(JSON.stringify({ type: 'text', text: trimmed }));
     setTranscript(prev => [...prev, { speaker: 'user', text: trimmed }].slice(-20));
     setTextInput('');
@@ -2512,6 +2527,7 @@ function App(): ReactElement {
     (prompt: string) => {
       const trimmed = prompt.trim();
       if (!trimmed) return;
+      triggerGreetingSmileIfMatched(trimmed);
       if (isSessionReadyRef.current && wsRef.current?.readyState === WebSocket.OPEN) {
         wsRef.current.send(JSON.stringify({ type: 'text', text: trimmed }));
         setTranscript((prev) => [...prev, { speaker: 'user' as const, text: trimmed }].slice(-20));
@@ -2520,7 +2536,7 @@ function App(): ReactElement {
         void startConversation(trimmed);
       }
     },
-    [startConversation]
+    [startConversation, triggerGreetingSmileIfMatched]
   );
 
   const handleSyncLandingContext = useCallback((ctx: LandingPageLiveContext | null) => {
@@ -3435,6 +3451,7 @@ function App(): ReactElement {
                       cameraHeight={cameraHeight}
                       handGestureTrigger={broadcastHandTrigger}
                       microExpressionTrigger={broadcastMicroTrigger}
+                      greetingSmileTrigger={greetingSmileTrigger}
                       resolvedExerciseId={effectiveSportsPhase === 'active' ? resolvedSportsExId : null}
                       sportsIntensity={sportsWorkoutIntensity}
                       sportsSyncStartMsRef={sportsSyncStartMsRef}
@@ -3480,6 +3497,7 @@ function App(): ReactElement {
                   cameraHeight={cameraHeight}
                   handGestureTrigger={broadcastHandTrigger}
                   microExpressionTrigger={broadcastMicroTrigger}
+                  greetingSmileTrigger={greetingSmileTrigger}
                   autoWalkInOnMount
                   walkInTrigger={walkInTrigger}
                   walkInFromSide={walkInSide}
